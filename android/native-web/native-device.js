@@ -296,6 +296,15 @@ export function createNativeDevice() {
       } catch (e) {
         return { ok: false, message: e.message };
       }
+    },
+
+    isMetered() {
+      return jcall('isMeteredNetwork', {}, { metered: false, known: false });
+    },
+
+    selfCheck: {
+      apply: (cfg) => jcall('applySelfCheck', { enabled: cfg?.enabled !== false }, { ok: false }),
+      status: () => jcall('getSelfCheckStatus', {}, null)
     }
   };
 }

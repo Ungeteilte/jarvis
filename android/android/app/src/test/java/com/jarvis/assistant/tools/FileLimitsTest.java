@@ -68,6 +68,10 @@ public class FileLimitsTest {
         String big = FileLimits.checkMedia("gross.jpg", "image/jpeg", 5 * 1024 * 1024, -1);
         assertTrue(big.contains("verkleinere nichts"));
         assertTrue(FileLimits.checkMedia("lang.mp4", "video/mp4", 1000, 90_000).contains("kürze es nicht"));
+        String lang = FileLimits.checkMedia("lang.mp4", "video/mp4", 1000, 90_000);
+        assertFalse(lang.contains("45"));
+        assertTrue(lang.contains("wenigen Sekunden"));
+        assertFalse(FileLimits.MEDIA_UNKNOWN_VIDEO_MSG.contains("45"));
     }
 
     @Test

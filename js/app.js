@@ -26,6 +26,7 @@ import {
 } from './core/briefing/index.js';
 import { loadMemory } from './core/memory.js';
 import { loadReminders } from './core/reminders.js';
+import { performSelfCheck } from './core/selfcheck.js';
 
 // Native Capacitor-App setzt window.__JARVIS_ADAPTERS__ im Bootstrap – erst darauf warten
 // (höchstens 3 s, dann Web-Adapter), sonst gewinnt dieses Modul das Rennen.
@@ -636,6 +637,7 @@ const settingsView = createSettingsView({
     if (nativeBriefing) {
       Promise.resolve(syncNative()).then(() => nativeBriefing.setBackground(s.briefing.background && (s.briefing.enabled || s.evening.enabled || s.weekly.enabled)));
     }
+    if (device.selfCheck?.apply) device.selfCheck.apply(s.selfCheck).catch(() => {});
   },
   onTestBriefing: () => {
     settings = loadSettings(store);
@@ -691,6 +693,8 @@ function init() {
   const history = assistant.getHistory();
   view.renderHistory(history);
   if (!history.length) view.addMessage({ role: 'assistant', text: greet() });
+  try { performSelfCheck(store); } catch { /* Die Prüfung darf den Start nicht stören. */ }
+  if (device.selfCheck?.apply) device.selfCheck.apply(loadSettings(store).selfCheck).catch(() => {});
 
   $('#btn-media')?.addEventListener('click', () => {
     if (busy) return;

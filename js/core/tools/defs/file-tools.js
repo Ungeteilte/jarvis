@@ -1,7 +1,7 @@
 // v0.9 W2 – Datei-Werkzeuge. Die KI kann nur den System-Dialog auslösen; welche Datei bzw. welcher Ort,
 // entscheidest du. Nie Pfade/URIs an die KI, keine dauerhaften Datei-Rechte.
 import { buildExport, normalizeKind, normalizeFormat, acceptReadFile, fenceFile, cleanFileText, FILE_LIMITS, EXPORT_KINDS } from '../../files.js';
-import { acceptMedia, confirmSendCard, geminiMediaConfig } from '../../media.js';
+import { acceptMedia, confirmSendCard, geminiMediaConfig, meteredDataWarning, METERED_WARN_BYTES } from '../../media.js';
 import { loadSettings } from '../../settings.js';
 
 const str = (d) => ({ type: 'string', description: d });
@@ -117,7 +117,7 @@ export const FILE_TOOLS = [
     sourceLabel: 'einer Datei',
     description: 'Lässt den Nutzer ein Foto, ein PDF oder ein kurzes Video auswählen und beschreibt es über Google Gemini. ' +
       'Nur mit Gemini-Schlüssel. Vor dem Senden immer eine Ja-Karte: Google sieht den Inhalt. ' +
-      'Fotos und PDFs höchstens 4 MB, Videos höchstens 8 MB und 45 Sekunden. Nichts verkleinern, nichts automatisch ins Archiv legen, kein anderer Anbieter.',
+      'Fotos und PDFs höchstens 4 MB, Videos höchstens 8 MB. Bei 8 MB passen nur sehr kurze Clips von wenigen Sekunden. Nichts verkleinern, nichts automatisch ins Archiv legen, kein anderer Anbieter.',
     userHint: 'Foto, PDF oder Video („Schau dir dieses Foto an“)',
     parameters: obj({ neu: { type: 'boolean', description: 'true = Datei auswählen lassen' } }),
     localTriggers: [
@@ -138,7 +138,7 @@ export const FILE_TOOLS = [
           message: 'Tippen Sie auf Ja und wählen Sie dann das Foto, das PDF oder das kurze Video. An Google geht dabei noch nichts.',
           confirm: {
             title: 'Foto, PDF oder Video auswählen?',
-            detail: 'Bilder und PDFs höchstens 4 MB, Videos höchstens 8 MB und 45 Sekunden. Erst danach frage ich, ob Google den Inhalt sehen darf.',
+            detail: 'Bilder und PDFs höchstens 4 MB, Videos höchstens 8 MB. Bei 8 MB passen nur sehr kurze Clips von wenigen Sekunden. Erst danach frage ich, ob Google den Inhalt sehen darf.',
             action: { type: 'runTool', name: 'understand_media', args: { neu: true } }
           }
         };
@@ -151,7 +151,18 @@ export const FILE_TOOLS = [
       const accepted = acceptMedia(picked);
       if (!accepted.ok) return { ok: false, message: accepted.message };
       // Noch kein Netz: die Ja-Karte sagt klar, dass Google den Inhalt sieht.
-      return confirmSendCard(accepted);
+      const card = confirmSendCard(accepted);
+      if (accepted.size > METERED_WARN_BYTES && typeof d.isMetered === 'function') {
+        try {
+          const net = await d.isMetered();
+          if (net?.known !== false && net?.metered) {
+            const extra = meteredDataWarning(accepted.size, true);
+            card.message += extra;
+            if (card.confirm) card.confirm.detail += extra;
+          }
+        } catch { /* Unbekannt: keine Warnung, damit nichts fälschlich alarmiert. */ }
+      }
+      return card;
     }
   }
 ];

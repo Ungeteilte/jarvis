@@ -463,7 +463,12 @@ with sync_playwright() as p:
         page.locator(".confirm-card:not(.confirm-done) .confirm-no").last.click()
         page.wait_for_timeout(300)
 
-    check("v0.12 Version 0.12.0", "0.12.0" in (page.locator("#app-version").text_content() or ""))
+    check("v0.13 Version 0.13.0", "0.13.0" in (page.locator("#app-version").text_content() or ""))
+    tools = page.locator("#grp-tools").text_content() or ""
+    check("v0.13: Video-Hinweis verspricht keine 45 Sekunden", "45 Sekunden" not in tools and "wenigen Sekunden" in tools)
+    asked = ask("Hast du geprüft?", 800)
+    check("v0.13: Prüfung nennt die echte Zeit und keine Pünktlichkeit",
+          "Zuletzt geprüft" in asked and "nicht, pünktlich geprüft" in asked)
 
     # 4e) v0.9 W4: Erinnerungen in der PWA – Vorlesen + Ja, nur bei offener App, Verpasste beim Öffnen
     r = ask("Erinnere mich in 2 Stunden an den Kuchen", 700)
@@ -799,6 +804,17 @@ with sync_playwright() as p:
     wpage.click(".settings-save .btn"); wpage.wait_for_timeout(300)
     ecfg = wpage.evaluate("JSON.parse(localStorage.getItem('jarvis.settings')).eventReminders")
     check("Termine: Speichern im Browser lässt die Einstellung unverändert", ecfg == {"enabled": True, "leadMin": 30, "speak": False})
+    open_settings(wpage, 300)
+    status = wpage.locator("#selfcheck-status").text_content() or ""
+    check("v0.13: Selbstprüfung abschaltbar, echte Zeit, kein Pünktlichkeitsversprechen",
+          wpage.is_visible("#set-selfcheck") and wpage.is_checked("#set-selfcheck")
+          and "Samsung" in (wpage.locator("#selfcheck-block").text_content() or "")
+          and ("Zuletzt geprüft" in status or "Noch nicht geprüft" in status)
+          and "nicht, pünktlich geprüft" in status)
+    wpage.uncheck("#set-selfcheck")
+    wpage.click(".settings-save .btn"); wpage.wait_for_timeout(300)
+    scfg = wpage.evaluate("JSON.parse(localStorage.getItem('jarvis.settings')).selfCheck")
+    check("v0.13: Schalter aus gespeichert, Intervall mindestens 15 Minuten", scfg["enabled"] is False and scfg["intervalMin"] >= 15)
     check("Termine: kein Netzabruf dafür", wnet["other"] == [])
     wctx.close()
 

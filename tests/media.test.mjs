@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   MEDIA_LIMITS, NO_GEMINI_KEY, TYPE_MSG, acceptMedia, buildMediaRequest, checkMedia,
-  describeWithGemini, explainGeminiMediaError, extractPdfExcerpt, geminiMediaConfig
+  describeWithGemini, explainGeminiMediaError, extractPdfExcerpt, geminiMediaConfig, mediaTimeoutMs
 } from '../js/core/media.js';
 import { createStore, createMemoryAdapter } from '../js/core/storage.js';
 import { createTimerManager } from '../js/core/timers.js';
@@ -28,6 +28,10 @@ test('Grenzen: zu groß, leer, falscher Typ, zu langes oder unklar langes Video'
   assert.match(checkMedia({ name: 'clip.mp4', mime: 'video/mp4', size: MEDIA_LIMITS.videoBytes + 1, durationSec: 10 }).message, /8 MB/);
   assert.match(checkMedia({ name: 'clip.mp4', mime: 'video/mp4', size: 1000, durationSec: 90 }).message, /zu lang/);
   assert.match(checkMedia({ name: 'clip.mp4', mime: 'video/mp4', size: 1000, durationSec: 90 }).message, /kürze es nicht/);
+  assert.match(checkMedia({ name: 'clip.mp4', mime: 'video/mp4', size: 1000, durationSec: 90 }).message, /wenigen Sekunden/);
+  assert.doesNotMatch(checkMedia({ name: 'clip.mp4', mime: 'video/mp4', size: 1000, durationSec: 90 }).message, /45/);
+  assert.doesNotMatch(checkMedia({ name: 'clip.webm', mime: '', size: 1000 }).message, /45/);
+  assert.match(checkMedia({ name: 'clip.webm', mime: '', size: 1000 }).message, /wenigen Sekunden/);
   assert.match(checkMedia({ name: 'clip.webm', mime: '', size: 1000 }).message, /Länge/);
   assert.equal(checkMedia({ name: 'leer.png', mime: 'image/png', size: 0 }).message, 'Die Datei ist leer.');
   for (const file of [
@@ -86,7 +90,7 @@ test('Gemini-Fehler: Kontingent und Größe auf Deutsch, kein anderer Anbieter',
   assert.match(cfg.baseUrl, /generativelanguage\.googleapis\.com/);
 });
 
-test('describeWithGemini: Kontingent, Nachdenken-Wiederholung, kein Schlüssel in der Adresse', async () => {
+test('describeWithGemini: Kontingent, kein zweiter Upload, kein Schlüssel in der Adresse', async () => {
   const file = acceptMedia({ name: 'a.png', mime: 'image/png', size: 12, base64: b64('png-bytes') });
   const cfg = { apiKey: 'test-gemini', model: 'gemini-3.8-flash', baseUrl: 'https://generativelanguage.googleapis.com/v1beta' };
   const calls = [];
@@ -99,21 +103,17 @@ test('describeWithGemini: Kontingent, Nachdenken-Wiederholung, kein Schlüssel i
   assert.match(calls[0], /:generateContent/);
   assert.doesNotMatch(calls[0], /test-gemini|api\.x\.ai|api\.openai\.com/);
 
-  let n = 0;
+  const bodies = [];
   const think = async (url, init) => {
-    n += 1;
     const body = JSON.parse(init.body);
+    bodies.push(body);
     assert.equal(init.headers['x-goog-api-key'], 'test-gemini');
     assert.equal(body.contents[0].parts[0].inlineData.data, file.base64);
-    if (n === 1) {
-      assert.equal(body.generationConfig.thinkingConfig.thinkingLevel, 'MINIMAL');
-      return { ok: false, status: 400, json: async () => ({ error: { code: 400, message: 'thinking level is not supported' } }) };
-    }
     assert.equal(body.generationConfig.thinkingConfig, undefined);
-    return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: 'Ein roter Apfel.' }] } }] }) };
+    return { ok: false, status: 400, json: async () => ({ error: { code: 400, message: 'thinking level is not supported' } }) };
   };
-  assert.equal(await describeWithGemini(cfg, file, { fetchFn: think }), 'Ein roter Apfel.');
-  assert.equal(n, 2);
+  await assert.rejects(() => describeWithGemini(cfg, file, { fetchFn: think }), /nicht lesen|nicht gespeichert|nicht an einen anderen/);
+  assert.equal(bodies.length, 1, 'große Mediendatei wird bei Ablehnung des Nachdenkens nicht noch einmal gesendet');
 });
 
 function setup({ file, gesture = false, provider = 'xai' } = {}) {
@@ -290,17 +290,21 @@ test('Nur ein Funktionsaufruf von Gemini führt nichts aus', async () => {
   await assert.rejects(() => describeWithGemini(cfg, file, { fetchFn }), /keine Beschreibung/);
 });
 
-test('Version 0.12.0, versionCode 17, kein Hochladen ohne Karte im Android-Code', () => {
-  assert.match(readFileSync('index.html', 'utf8'), /Jarvis 0\.12\.0/);
+test('Version 0.13.0, versionCode 18, Videotext ehrlich, Medienlesen nicht auf dem UI-Thread', () => {
+  assert.match(readFileSync('index.html', 'utf8'), /Jarvis 0\.13\.0/);
+  assert.doesNotMatch(readFileSync('index.html', 'utf8'), /45 Sekunden/);
   const gradle = readFileSync('android/android/app/build.gradle', 'utf8');
-  assert.match(gradle, /versionCode 17/);
-  assert.match(gradle, /versionName "0\.12\.0"/);
+  assert.match(gradle, /versionCode 18/);
+  assert.match(gradle, /versionName "0\.13\.0"/);
   const log = readFileSync('CHANGELOG.md', 'utf8');
   assert.match(log, /## 0\.12\.0 – Foto, PDF und Video/);
+  assert.match(log, /## 0\.13\.0/);
   assert.match(log, /Google den Inhalt sieht/);
   assert.doesNotMatch(log, /Claude|Anthropic/);
   const media = readFileSync('js/core/media.js', 'utf8');
   assert.doesNotMatch(media, /canvas|toDataURL|drawImage|bitrate|ffmpeg/i);
+  assert.equal(mediaTimeoutMs({ kind: 'image', size: 1000 }), 45000);
+  assert.ok(mediaTimeoutMs({ kind: 'video', size: 8 * 1024 * 1024 }) > mediaTimeoutMs({ kind: 'video', size: 1000 }));
   for (const p of [
     'android/android/app/src/main/java/com/jarvis/assistant/JarvisNativePlugin.java',
     'android/native-android/java/com/jarvis/assistant/JarvisNativePlugin.java'
@@ -310,6 +314,12 @@ test('Version 0.12.0, versionCode 17, kein Hochladen ohne Karte im Android-Code'
     assert.match(body, /openMediaDocument/, p);
     assert.doesNotMatch(body, /takePersistableUriPermission\s*\(/, p);
     assert.doesNotMatch(body, /WorkManager|Bitmap|inSampleSize|compress\s*\(/, p);
+    const cb = s.slice(s.indexOf('void onOpenMediaDocument'), s.indexOf('void deliverOpenedMedia'));
+    assert.match(cb, /mediaIo\.execute/, p);
+    assert.doesNotMatch(cb, /call\.resolve|call\.reject/, p);
+    const worker = s.slice(s.indexOf('void deliverOpenedMedia'), s.indexOf('long videoDurationMs'));
+    assert.match(worker, /call\.resolve/, p);
+    assert.match(worker, /Base64\.encodeToString/, p);
   }
   assert.match(readFileSync('sw.js', 'utf8'), /js\/core\/media\.js/);
   assert.match(readFileSync('android/native-web/native-device.js', 'utf8'), /openMediaDocument/);

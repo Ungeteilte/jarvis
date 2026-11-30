@@ -59,6 +59,8 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 import com.jarvis.assistant.events.EventReminders;
+import com.jarvis.assistant.selfcheck.SelfCheckScheduler;
+import com.jarvis.assistant.selfcheck.SelfCheckState;
 
 import com.jarvis.assistant.briefing.BackgroundSpeech;
 import com.jarvis.assistant.briefing.BriefingLaunch;
@@ -97,6 +99,12 @@ public class JarvisNativePlugin extends Plugin {
     /** Offene speak-Aufrufe nach Äußerungs-ID – speak blockiert den gemeinsamen Plugin-Thread nicht mehr. */
     private final ConcurrentHashMap<String, PluginCall> pendingSpeak = new ConcurrentHashMap<>();
     private final android.os.Handler mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    /** Lesen und Base64 laufen nicht auf dem UI-Thread. resolve/reject nur von hier. */
+    private final java.util.concurrent.ExecutorService mediaIo = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "jarvis-media-read");
+        t.setDaemon(true);
+        return t;
+    });
 
     @Override
     public void load() {
@@ -691,16 +699,22 @@ public class JarvisNativePlugin extends Plugin {
     @ActivityCallback
     private void onOpenMediaDocument(PluginCall call, ActivityResult result) {
         if (call == null) return;
-        JSObject ret = new JSObject();
-        Uri uri = result.getResultCode() == Activity.RESULT_OK && result.getData() != null
+        final Uri uri = result.getResultCode() == Activity.RESULT_OK && result.getData() != null
             ? result.getData().getData() : null;
+        final Context app = getContext().getApplicationContext();
+        mediaIo.execute(() -> deliverOpenedMedia(call, app, uri));
+    }
+
+    /** Lesen und Base64 abseits des UI-Threads. resolve nur von diesem Executor. */
+    private void deliverOpenedMedia(PluginCall call, Context app, Uri uri) {
+        JSObject ret = new JSObject();
         if (uri == null) {
             ret.put("ok", false);
             ret.put("cancelled", true);
             call.resolve(ret);
             return;
         }
-        android.content.ContentResolver cr = getContext().getContentResolver();
+        android.content.ContentResolver cr = app.getContentResolver();
         String name = displayName(uri, "datei");
         long size = -1;
         try (android.database.Cursor c = cr.query(uri, new String[] { android.provider.OpenableColumns.SIZE }, null, null, null)) {
@@ -709,7 +723,7 @@ public class JarvisNativePlugin extends Plugin {
         String mime = cr.getType(uri);
         String kind = FileLimits.mediaKind(name, mime);
         long durationMs = -1;
-        if ("video".equals(kind)) durationMs = videoDurationMs(uri);
+        if ("video".equals(kind)) durationMs = videoDurationMs(app, uri);
         String err = FileLimits.checkMedia(name, mime, size, "video".equals(kind) ? durationMs : -1);
         byte[] data = null;
         if (err == null) {
@@ -739,10 +753,10 @@ public class JarvisNativePlugin extends Plugin {
     }
 
     /** Länge lokal aus den Metadaten, ohne die Datei abzuspielen oder zu verkleinern. */
-    private long videoDurationMs(Uri uri) {
+    private long videoDurationMs(Context ctx, Uri uri) {
         MediaMetadataRetriever mmr = new MediaMetadataRetriever();
         try {
-            mmr.setDataSource(getContext(), uri);
+            mmr.setDataSource(ctx, uri);
             String d = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
             if (d == null) return -1;
             long ms = Long.parseLong(d);
@@ -1252,6 +1266,53 @@ public class JarvisNativePlugin extends Plugin {
             ret.put("manual", true);
         }
         call.resolve(ret);
+    }
+
+    /** Kurze Prüfung: ein WorkManager-Auftrag, abschaltbar. Kein Dauer-Dienst. */
+    @PluginMethod
+    public void applySelfCheck(PluginCall call) {
+        boolean on = !Boolean.FALSE.equals(call.getBoolean("enabled", true));
+        try {
+            SelfCheckScheduler.apply(getContext(), on);
+            call.resolve(selfCheckStatus());
+        } catch (Exception e) {
+            JSObject r = new JSObject();
+            r.put("ok", false);
+            call.resolve(r);
+        }
+    }
+
+    @PluginMethod
+    public void getSelfCheckStatus(PluginCall call) {
+        call.resolve(selfCheckStatus());
+    }
+
+    private JSObject selfCheckStatus() {
+        Context c = getContext();
+        JSObject o = new JSObject();
+        o.put("ok", true);
+        o.put("enabled", SelfCheckState.enabled(c));
+        o.put("lastCheckAt", SelfCheckState.lastCheckAt(c));
+        o.put("lastErrorOpen", SelfCheckState.lastErrorOpen(c));
+        o.put("lastErrorText", SelfCheckState.lastErrorText(c));
+        o.put("lastErrorCode", SelfCheckState.lastErrorCode(c));
+        o.put("intervalMin", com.jarvis.assistant.selfcheck.SelfCheckRules.INTERVAL_MIN);
+        return o;
+    }
+
+    /** Ob das aktive Netz getaktet ist. Unbekannt → known false, keine Warnung. */
+    @PluginMethod
+    public void isMeteredNetwork(PluginCall call) {
+        JSObject o = new JSObject();
+        try {
+            android.net.ConnectivityManager cm = getContext().getSystemService(android.net.ConnectivityManager.class);
+            o.put("known", cm != null);
+            o.put("metered", cm != null && cm.isActiveNetworkMetered());
+        } catch (Exception e) {
+            o.put("known", false);
+            o.put("metered", false);
+        }
+        call.resolve(o);
     }
 
     /** Wurde die App über die Briefing-Benachrichtigung geöffnet? (einmalig) */

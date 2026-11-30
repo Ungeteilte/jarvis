@@ -1,6 +1,7 @@
 // OpenAI-kompatible Tool-Schleife: sendet tools, führt tool_calls aus, sendet Ergebnisse zurück.
 import { askAIRaw, askAIStream } from '../ai.js';
 import { fenceUntrusted } from '../guard.js';
+import { honestReply } from '../proof.js';
 import { resultToText } from './registry.js';
 
 const MAX_ROUNDS = 4;
@@ -66,7 +67,7 @@ export async function runToolLoop({ cfg, systemPrompt, history, registry, ctx, f
         lastText += note;
         emit?.({ type: 'text', text: note });
       }
-      return { text: lastText, toolResults, rounds: round + 1, model: raw.model, usedFallback: raw.usedFallback };
+      return { text: honestReply(lastText, toolResults), toolResults, rounds: round + 1, model: raw.model, usedFallback: raw.usedFallback };
     }
 
     messages.push({
@@ -97,7 +98,7 @@ export async function runToolLoop({ cfg, systemPrompt, history, registry, ctx, f
     const pending = toolResults.find((t) => t.result?.needsConfirm)?.result;
     if (pending) {
       return {
-        text: pending.message,
+        text: honestReply(pending.message, toolResults),
         toolResults,
         rounds: round + 1,
         confirm: pending.confirm
@@ -106,7 +107,7 @@ export async function runToolLoop({ cfg, systemPrompt, history, registry, ctx, f
   }
 
   return {
-    text: lastText || 'Verzeihung, ich komme mit den Werkzeugen nicht weiter. Bitte formulieren Sie es anders.',
+    text: honestReply(lastText || 'Verzeihung, ich komme mit den Werkzeugen nicht weiter. Bitte formulieren Sie es anders.', toolResults),
     toolResults,
     rounds: maxRounds
   };

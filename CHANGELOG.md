@@ -1,5 +1,15 @@
 # Änderungen
 
+## 0.13.0 – Kein Erledigt ohne Beweis
+
+Jarvis sagt „erledigt“ nur noch, wenn die App einen Nachweis hat: eine gespeicherte Datei, einen gestellten Timer oder Wecker, eine Erinnerung, einen Archiv-Eintrag oder einen Entwurf. Fehlt der Nachweis, sagt er „das hat nicht geklappt“ oder „ich bin nicht sicher“. Das gilt an einer Stelle für alle Werkzeuge.
+
+Auf dem Handy prüft Jarvis etwa alle 15 Minuten lokal, ohne Netz und ohne KI: ob der Speicher funktioniert, ob geplante Erinnerungen noch lesbar sind, und ob ein letzter Fehler bekannt ist. Nur bei einem echten Problem kommt eine leise Benachrichtigung, sonst nichts. Der Auftrag heißt `jarvis-self-check`, lässt sich in den Einstellungen abschalten und ist kein Dauer-Dienst. Android erlaubt höchstens alle 15 Minuten, und Samsung kann den Lauf verschieben. Angezeigt wird die echte Uhrzeit der letzten Prüfung, nicht ein Soll.
+
+Aus Version 0.12: Videos bleiben bei 8 MB. Die Texte versprechen keine 45 Sekunden mehr, weil auf einem Handy in 1080p nur sehr kurze Clips von wenigen Sekunden in 8 MB passen. Jarvis verkleinert weiterhin nichts. Fotos und Videos gehen in einem Rutsch an Gemini, ohne einen zweiten Upload, wenn ein Nachdenken-Parameter abgelehnt wird. Das Lesen der Datei auf Android blockiert die Oberfläche nicht mehr.
+
+Android: versionCode 18.
+
 ## 0.12.0 – Foto, PDF und Video
 
 Sie können ein Foto, ein PDF oder ein kurzes Video auswählen. Jarvis schickt die Datei erst an Google Gemini, nachdem Sie auf einer Karte Ja gesagt haben. Auf der Karte steht, dass Google den Inhalt sieht.

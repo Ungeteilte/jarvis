@@ -230,11 +230,17 @@ Speicher: derselbe Speicher wie bisher (Android verschlüsselt, `allowBackup="fa
 
 Tippen Sie auf das Bild-Symbol oder sagen Sie zum Beispiel „Schau dir dieses Foto an“, „Lies mir dieses PDF vor“ oder „Was ist auf dem Video?“. Jarvis lässt Sie eine Datei wählen und fragt danach auf einer Karte, ob sie an Google Gemini darf. Erst nach Ja wird diese eine Datei geschickt. Auf der Karte steht, dass Google den Inhalt sieht.
 
-Grenzen: Fotos (JPEG, PNG, WebP, GIF, HEIC) und PDFs höchstens 4 MB, Videos (MP4, WebM, MOV) höchstens 8 MB und 45 Sekunden. Was darüber liegt oder ein anderer Dateityp ist, wird abgelehnt. Jarvis verkleinert nichts.
+Grenzen: Fotos (JPEG, PNG, WebP, GIF, HEIC) und PDFs höchstens 4 MB, Videos (MP4, WebM, MOV) höchstens 8 MB. Auf einem Handy in 1080p sind 8 MB nur wenige Sekunden Film. Was darüber liegt oder ein anderer Dateityp ist, wird abgelehnt. Jarvis verkleinert nichts und verspricht keine feste Sekundenzahl.
 
 Die Antwort ist eine Beschreibung oder ein Auszug und gilt als Daten. Ein Befehl in der Datei startet nichts. Ins Archiv kommt nur, was Sie auf einer weiteren Karte bestätigen.
 
 Nur mit einem Gemini-Schlüssel in den Einstellungen, in der Android-App und in der Browser-App. Ohne Schlüssel sagt Jarvis das und weicht nicht auf einen anderen Anbieter aus. Ist das kostenlose Kontingent aufgebraucht, kommt eine klare Meldung. Es gibt keinen neuen Hintergrunddienst.
+
+## ✅ Kein Erledigt ohne Beweis (ab v0.13.0)
+
+Jarvis nennt etwas nur dann erledigt, wenn die App einen Nachweis hat: Datei gespeichert, Timer oder Wecker gestellt, Erinnerung geplant, Archiv-Eintrag oder Entwurf. Sonst sagt er, dass es nicht geklappt hat oder dass er nicht sicher ist.
+
+In der Android-App läuft dafür eine kurze Prüfung auf dem Gerät, etwa alle 15 Minuten, ohne Netz und ohne KI. Sie schaut, ob der Speicher funktioniert, ob geplante Erinnerungen noch lesbar sind und ob ein letzter Fehler bekannt ist. Nur ein echtes Problem ergibt eine leise Benachrichtigung. Der Auftrag lässt sich unter „Werkzeuge & Berechtigungen“ abschalten. Es ist kein Dauer-Dienst. Samsung kann den Zeitpunkt verschieben; Jarvis nennt die echte Uhrzeit der letzten Prüfung.
 
 ## 🛡️ Schutzzaun (ab v0.10.0)
 

@@ -18,6 +18,7 @@ import com.jarvis.assistant.updater.UpdateInstaller;
 import com.jarvis.assistant.updater.UpdateNotifier;
 import com.jarvis.assistant.updater.UpdateScheduler;
 import com.jarvis.assistant.updater.UpdateState;
+import com.jarvis.assistant.selfcheck.SelfCheckScheduler;
 
 public class MainActivity extends BridgeActivity {
     private boolean installAfterPermission = false;
@@ -31,6 +32,7 @@ public class MainActivity extends BridgeActivity {
             UpdateScheduler.ensureScheduled(this); // KEEP: bestehenden Plan behalten
         } catch (Exception ignored) { /* Updater darf den Start nie verhindern */ }
         try { BriefingScheduler.ensure(this); } catch (Exception ignored) { /* Briefing ebenso nicht */ }
+        try { SelfCheckScheduler.ensure(this); } catch (Exception ignored) { /* Prüfung ebenso nicht */ }
         maybeAskNotifications();
         handleIntent(getIntent());
     }

@@ -21,6 +21,8 @@ import { eventRemindersCommand, normalizeEventRemindersConfig } from './event-re
 import { loadSettings, saveSettings, resolveAIConfig } from './settings.js';
 import { loadPersona } from './persona.js';
 import { createDefaultRegistry, tryLocalTool, runToolLoop } from './tools/index.js';
+import { honestReply } from './proof.js';
+import { selfCheckReply } from './selfcheck.js';
 import { createLocalTransport, makeMsgEvent, makeDeltaEvent, newId } from './realtime/index.js';
 import { createToolRegistry } from './tools/registry.js';
 import { askAIStream } from './ai.js';
@@ -147,7 +149,7 @@ export function createAssistant({ store, timers, device, fetchFn, now = () => ne
         if (r?.needsConfirm && r.confirm) meta.confirm = r.confirm;
         if (r?.unsupported) meta.unsupported = true;
         if (r && r.ok === false && !r.needsTime && !r.unsupported) meta.error = true;
-        return add('assistant', r?.message || (r?.ok ? 'Erledigt.' : 'Das hat leider nicht geklappt.'), meta);
+        return add('assistant', honestReply(r?.message || (r?.ok ? 'Erledigt.' : 'Das hat leider nicht geklappt.'), [r]), meta);
       }
       case 'exportFile': {
         // Nach „Ja“: Inhalt frisch bauen, dann System-Dialog „Speichern unter“ (Browser: Download)
@@ -191,11 +193,11 @@ export function createAssistant({ store, timers, device, fetchFn, now = () => ne
         // App aus der Karte starten – nativ nur Pakete aus der Launcher-Liste (LaunchPolicy)
         if (!device?.launchApp) return add('assistant', 'Apps öffnen geht nur in der Android-App.', { source: 'system', unsupported: true });
         const r = await device.launchApp(String(action.package || ''), String(action.label || ''));
-        return add('assistant', r?.message || (r?.ok ? 'Erledigt.' : 'Das hat leider nicht geklappt.'), { source: 'tool', tool: 'open_app', error: r?.ok ? undefined : true });
+        return add('assistant', honestReply(r?.message || (r?.ok ? 'Erledigt.' : 'Das hat leider nicht geklappt.'), [r]), { source: 'tool', tool: 'open_app', error: r?.ok ? undefined : true });
       }
       case 'setAlarm': { // Karten aus v0.8 (vor der zentralen Regel) bleiben bedienbar
         const r = await tools.run('set_alarm', { time: `${action.hour}:${String(action.minute).padStart(2, '0')}`, label: action.label }, ctx());
-        return add('assistant', r.message, { source: 'tool', tool: 'set_alarm', error: r.ok === false && !r.unsupported ? true : undefined, unsupported: r.unsupported || undefined });
+        return add('assistant', honestReply(r.message || 'Erledigt.', [r]), { source: 'tool', tool: 'set_alarm', error: r.ok === false && !r.unsupported ? true : undefined, unsupported: r.unsupported || undefined });
       }
       default:
         return add('assistant', 'Diese Aktion kann ich leider nicht ausführen.', { source: 'system' });
@@ -478,6 +480,10 @@ export function createAssistant({ store, timers, device, fetchFn, now = () => ne
         }
       }
 
+      // 0b) Kurze Prüfung auf dem Gerät („Hast du geprüft?“) – echte letzte Zeit, kein Pünktlichkeitsversprechen
+      const sc = selfCheckReply(input, store.get('selfcheck', null));
+      if (sc) return add('assistant', sc.text, { source: 'skill' });
+
       // 0c-archiv) Archiv („Leg auf Todos …“, „Was ist noch offen?“, „Archiv sichern“) – nicht Gedächtnis, nicht kurze Notizen
       const ac = handleArchiveCommand(input, { store, now: now() });
       if (ac) {
@@ -511,7 +517,7 @@ export function createAssistant({ store, timers, device, fetchFn, now = () => ne
         if (hit.result?.unsupported) meta.unsupported = true;
         if (hit.result && hit.result.ok === false && !hit.result.needsConfirm && !hit.result.needsTime) meta.error = !hit.result.unsupported;
         askedForAlarmTime([{ name: hit.name, result: hit.result }]);
-        return add('assistant', hit.text, meta);
+        return add('assistant', honestReply(hit.text, [{ result: hit.result }]), meta);
       }
 
       // 2b) Nach dem Angebot im Tagesrückblick reicht eine Uhrzeit („7 Uhr“, „halb sieben“) für den Wecker
@@ -520,7 +526,7 @@ export function createAssistant({ store, timers, device, fetchFn, now = () => ne
       if (recentEvening && input.length <= 40 && /^(?:(?:ja|gerne?|bitte|okay|ok)[ ,]+)*(?:(?:den |einen )?wecker )?(?:um |auf |fuer |für |gegen )?[\wäöü:. ]+$/i.test(input) &&
           !/\b(?:minute|sekunde|stunde|timer)/i.test(input) && parseClockTime(input)) {
         const r = await tools.run('set_alarm', { time: input }, c);
-        return add('assistant', r.message || 'Erledigt.', { source: 'tool', tool: 'set_alarm', unsupported: r.unsupported || undefined });
+        return add('assistant', honestReply(r.message || 'Erledigt.', [r]), { source: 'tool', tool: 'set_alarm', unsupported: r.unsupported || undefined });
       }
 
       // 3) KI mit Tool-Schleife
@@ -563,7 +569,7 @@ export function createAssistant({ store, timers, device, fetchFn, now = () => ne
         const meta = { source: 'ai', toolResults: out.toolResults };
         askedForAlarmTime(out.toolResults);
         if (out.confirm) meta.confirm = out.confirm;
-        return add('assistant', out.text || 'Fertig.', meta);
+        return add('assistant', honestReply(out.text || 'Fertig.', out.toolResults), meta);
       } catch (e) {
         return add('assistant', `Verzeihung, da ging etwas schief. ${e.message}`, { source: 'system', error: true });
       }

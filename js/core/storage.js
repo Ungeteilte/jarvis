@@ -28,6 +28,11 @@ export function createStore(adapter, prefix = 'jarvis.') {
     },
     remove(key) {
       adapter.removeItem(prefix + key);
+    },
+    /** Rohwert ohne JSON-Parse (für die Selbstprüfung: kaputter Text ist kein leeres Feld). */
+    raw(key) {
+      const v = adapter.getItem(prefix + key);
+      return v === undefined ? null : v;
     }
   };
 }

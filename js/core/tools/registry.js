@@ -1,5 +1,6 @@
 import { gate, markOrigin, riskOf } from './risk.js';
 import { fenceUntrusted, isOwnerChannel } from '../guard.js';
+import { attest, spokenResult } from '../proof.js';
 
 // Browser-freie Werkzeug-Registry. Jedes Werkzeug hat:
 //   name, description (DE), parameters (JSON-Schema),
@@ -65,7 +66,7 @@ export function createToolRegistry(tools = []) {
         if (t.externalData && r && typeof r === 'object') {
           r = { ...r, external: true, sourceLabel: r.sourceLabel || t.sourceLabel || 'fremden Quellen' };
         }
-        return markOrigin(r, ctx || {});
+        return markOrigin(attest(t, r), ctx || {});
       } catch (e) {
         return { ok: false, message: `Werkzeug „${name}“ ist fehlgeschlagen: ${e.message || e}` };
       }
@@ -78,8 +79,7 @@ export function createToolRegistry(tools = []) {
  * forModel: fremde Werkzeug-Texte werden eingezäunt, damit sie keine Befehle sind.
  */
 export function resultToText(r, opts = {}) {
-  if (!r) return 'Keine Antwort vom Werkzeug.';
-  const text = r.message || (r.ok ? 'Erledigt.' : 'Fehlgeschlagen.');
-  if (opts.forModel && r.external) return fenceUntrusted(r.sourceLabel || 'werkzeug', text);
+  const text = spokenResult(r);
+  if (opts.forModel && r?.external) return fenceUntrusted(r.sourceLabel || 'werkzeug', text);
   return text;
 }

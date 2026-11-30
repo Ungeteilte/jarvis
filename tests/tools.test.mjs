@@ -200,6 +200,7 @@ test('Assistent: lokaler Trigger ohne Schlüssel', async () => {
 });
 
 test('resultToText Fallback', () => {
-  assert.equal(resultToText({ ok: true }), 'Erledigt.');
+  assert.equal(resultToText({ ok: true }), 'Ich bin nicht sicher, ob das geklappt hat.');
+  assert.equal(resultToText({ ok: true, evidence: { kind: 'file', name: 'notiz.txt' } }), 'Erledigt.');
   assert.equal(resultToText(null), 'Keine Antwort vom Werkzeug.');
 });
