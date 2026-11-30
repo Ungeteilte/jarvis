@@ -14,6 +14,7 @@ import { LISTEN_GUIDE } from '../core/listen-launch.js';
 import { ACCENTS, DEFAULT_APPEARANCE, normalizeAppearance } from '../core/appearance.js';
 import { applyAppearance, storeBgImageFromFile, clearBgImage, loadBgImage, contrastInfo } from './appearance.js';
 import { EVENT_LEAD_OPTIONS, normalizeEventRemindersConfig } from '../core/event-reminders.js';
+import { formatSelfCheckStatus, normalizeSelfCheck } from '../core/selfcheck.js';
 import { GAP_OPTIONS, LATEST_OPTIONS, RESSORTS, RESSORT_IDS, loadBriefingState, resolveCoords, normalizeBriefingConfig, EVENING_START_OPTIONS, normalizeEveningConfig, WEEKLY_HOUR_OPTIONS, normalizeWeeklyConfig } from '../core/briefing/index.js';
 
 export function createSettingsView({ store, tts, device = null, onSaved, onClearChat, onTestBriefing, onTestEvening, onTestWeekly }) {
@@ -117,6 +118,7 @@ export function createSettingsView({ store, tts, device = null, onSaved, onClear
     fillEvening(draft.evening);
     fillWeekly(draft.weekly);
     fillEvents(draft.eventReminders);
+    fillSelfCheck(draft.selfCheck);
     renderExact();
     refreshVoices();
   }
@@ -334,7 +336,6 @@ export function createSettingsView({ store, tts, device = null, onSaved, onClear
     ev.status.textContent = parts.join(' · ');
     $('#btn-ev-cal')?.classList.toggle('hidden', st.calendar === 'granted');
   }
-  // Einschalten fragt die nötigen Erlaubnisse gleich mit ab (Kalender lesen, Benachrichtigungen)
   ev.enabled.addEventListener('change', async () => {
     if (!ev.enabled.checked || !nb) return;
     const st = nev ? await nev.status() : null;
@@ -348,6 +349,27 @@ export function createSettingsView({ store, tts, device = null, onSaved, onClear
     toast(r?.ok ? 'Test-Hinweis gesendet – schauen Sie in die Benachrichtigungen.' : 'Test-Hinweis nicht möglich – sind Benachrichtigungen erlaubt?');
   });
 
+  const scBox = $('#set-selfcheck');
+  const scStatus = $('#selfcheck-status');
+  function readSelfCheck() {
+    return normalizeSelfCheck({ enabled: Boolean(scBox?.checked) });
+  }
+  function fillSelfCheck(cfg) {
+    if (scBox) scBox.checked = cfg?.enabled !== false;
+    renderSelfCheck();
+  }
+  async function renderSelfCheck() {
+    if (!scStatus) return;
+    const local = store.get('selfcheck', null);
+    let native = null;
+    try { native = await device?.selfCheck?.status?.(); } catch { native = null; }
+    const times = [local?.lastCheckAt, native?.lastCheckAt].filter(Boolean).sort();
+    const at = times.length ? times[times.length - 1] : null;
+    const nativeErr = native?.lastErrorOpen ? { open: true, text: native.lastErrorText } : null;
+    const err = nativeErr || (local?.lastError?.open ? local.lastError : null);
+    scStatus.textContent = formatSelfCheckStatus({ lastCheckAt: at, lastError: err });
+  }
+
   const nbBtn = (id, fn) => $(id)?.addEventListener('click', async () => { await fn(); setTimeout(() => { renderNativeStatus(); renderExact(); }, 800); });
   if (nb) {
     nbBtn('#btn-brief-notif', () => nb.requestNotifications());
@@ -358,7 +380,7 @@ export function createSettingsView({ store, tts, device = null, onSaved, onClear
     nbBtn('#btn-tools-notif', () => nb.requestNotifications());
     nbBtn('#btn-tools-battery', () => nb.requestIgnoreBattery());
     nbBtn('#btn-tools-appsettings', () => nb.openAppSettings());
-    document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('#view-settings').classList.contains('hidden')) { renderNativeStatus(); renderExact(); renderEvents(); } });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('#view-settings').classList.contains('hidden')) { renderNativeStatus(); renderExact(); renderEvents(); renderSelfCheck(); } });
   }
 
   function draftConfig() {
@@ -451,6 +473,7 @@ export function createSettingsView({ store, tts, device = null, onSaved, onClear
       evening: readEvening(),
       weekly: readWeekly(),
       eventReminders: readEvents(),
+      selfCheck: readSelfCheck(),
       memoryToAI: m.ai.checked,
       archiveToAI: arch.ai.checked,
       prefs: { antwortlaenge: m.len.value, anrede: m.anrede.value, humor: m.humor.value }

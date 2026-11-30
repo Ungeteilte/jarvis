@@ -74,6 +74,7 @@ public final class FileLimits {
     public static final int MAX_IMAGE_BYTES = 4 * 1024 * 1024;
     public static final int MAX_PDF_BYTES = 4 * 1024 * 1024;
     public static final int MAX_VIDEO_BYTES = 8 * 1024 * 1024;
+    /** Sicherheitsgrenze, keine Zusage. 8 MB sind bei 1080p nur wenige Sekunden. */
     public static final int MAX_VIDEO_SECONDS = 45;
     public static final String[] MEDIA_PICK_MIMES = {
         "image/jpeg", "image/png", "image/webp", "image/gif", "image/heic", "image/heif",
@@ -86,7 +87,7 @@ public final class FileLimits {
         "Dateiname und Dateityp passen nicht zusammen. Ich schicke die Datei nicht.";
     public static final String MEDIA_EMPTY_MSG = "Die Datei ist leer.";
     public static final String MEDIA_UNKNOWN_VIDEO_MSG =
-        "Ich kann die Länge dieses Videos nicht feststellen. Bitte ein kurzes MP4, WebM oder MOV (höchstens 45 Sekunden und 8 MB). Ich kürze es nicht.";
+        "Ich kann die Länge dieses Videos nicht feststellen. Bitte ein sehr kurzes MP4, WebM oder MOV von wenigen Sekunden, höchstens 8 MB. Ich kürze es nicht.";
 
     public static String formatSize(long n) {
         if (n < 1024) return n + " Bytes";
@@ -162,7 +163,7 @@ public final class FileLimits {
             if (durationMs <= 0) return MEDIA_UNKNOWN_VIDEO_MSG;
             if (durationMs > MAX_VIDEO_SECONDS * 1000L) {
                 long secs = (durationMs + 999) / 1000;
-                return "Das Video ist zu lang (" + secs + " Sekunden). Ich nehme nur Videos bis 45 Sekunden und 8 MB. Ich kürze es nicht.";
+                return "Das Video ist zu lang (" + secs + " Sekunden). Bei 8 MB passen nur sehr kurze Clips von wenigen Sekunden. Ich kürze es nicht.";
             }
         }
         return null;

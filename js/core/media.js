@@ -9,8 +9,12 @@ export const MEDIA_LIMITS = Object.freeze({
   imageBytes: 4 * 1024 * 1024,
   pdfBytes: 4 * 1024 * 1024,
   videoBytes: 8 * 1024 * 1024,
+  // Nur eine Sicherheitsgrenze für sehr lange, kleine Dateien. 8 MB sind auf einem
+  // 1080p-Handyfilm nur wenige Sekunden. Die Texte versprechen deshalb keine 45 Sekunden.
   videoSeconds: 45
 });
+
+export const METERED_WARN_BYTES = 2 * 1024 * 1024;
 
 const IMAGE_MIME = Object.freeze({
   'image/jpeg': 'image/jpeg',
@@ -56,7 +60,7 @@ export const MISMATCH_MSG = 'Dateiname und Dateityp passen nicht zusammen. Ich s
 export const EMPTY_MSG = 'Die Datei ist leer.';
 
 export const UNKNOWN_VIDEO_MSG =
-  'Ich kann die Länge dieses Videos nicht feststellen. Bitte ein kurzes MP4, WebM oder MOV (höchstens 45 Sekunden und 8 MB). Ich kürze es nicht.';
+  'Ich kann die Länge dieses Videos nicht feststellen. Bitte ein sehr kurzes MP4, WebM oder MOV von wenigen Sekunden, höchstens 8 MB. Ich kürze es nicht.';
 
 const HOLD_MS = 10 * 60 * 1000;
 const held = new Map();
@@ -92,7 +96,7 @@ function tooBig(kind, size) {
 
 export function tooLongMessage(seconds) {
   const secs = Math.max(1, Math.ceil(Number(seconds) || 0));
-  return `Das Video ist zu lang (${secs} Sekunden). Ich nehme nur Videos bis 45 Sekunden und 8 MB. Ich kürze es nicht.`;
+  return `Das Video ist zu lang (${secs} Sekunden). Bei 8 MB passen nur sehr kurze Clips von wenigen Sekunden. Ich kürze es nicht.`;
 }
 
 /** Art und MIME aus Name und gemeldetem Typ. Kein Lesen, kein Verkleinern. */
@@ -195,7 +199,7 @@ export function geminiMediaConfig(settings) {
 }
 
 /** Anfrage an die Gemini-Schnittstelle. Keine Werkzeuge. Der Text steht im Datenzaun. */
-export function buildMediaRequest(file, { thinking = true } = {}) {
+export function buildMediaRequest(file, { thinking = false } = {}) {
   const lines = [
     `Datei: ${file.name}`,
     `Art: ${kindLabel(file.kind)}`,
@@ -227,7 +231,7 @@ export const QUOTA_MSG =
 
 export const SIZE_API_MSG =
   'Gemini lehnt die Datei ab, weil sie zu groß ist oder das Format nicht passt. Ich verkleinere sie nicht. ' +
-  'Bitte eine kleinere Datei wählen: Fotos und PDFs bis 4 MB, Videos bis 8 MB und 45 Sekunden.';
+  'Bitte eine kleinere Datei wählen: Fotos und PDFs bis 4 MB, Videos bis 8 MB. Damit passen nur sehr kurze Clips von wenigen Sekunden.';
 
 export const KEY_API_MSG =
   'Der Gemini-Schlüssel wird nicht akzeptiert. Bitte in den Einstellungen prüfen. Die Datei geht an keinen anderen Anbieter.';
@@ -248,8 +252,21 @@ export function explainGeminiMediaError(status, detail) {
   return GENERIC_MEDIA_MSG;
 }
 
-function isThinkingRejected(status, detail) {
-  return Number(status) === 400 && /thinking|thought/i.test(String(detail || ''));
+/**
+ * Wartezeit wächst mit der Dateigröße. Kleine Dateien bleiben bei der bisherigen Grenze.
+ * @param {{ kind?: string, size?: number }} file
+ */
+export function mediaTimeoutMs(file) {
+  const bytes = Math.max(0, Number(file?.size) || 0);
+  const floor = file?.kind === 'video' ? 60000 : 45000;
+  const extraMb = Math.max(0, Math.ceil(bytes / (1024 * 1024)) - 1);
+  const cap = file?.kind === 'video' ? 180000 : 120000;
+  return Math.min(cap, floor + extraMb * 15000);
+}
+
+export function meteredDataWarning(size, metered) {
+  if (!metered || Number(size) <= METERED_WARN_BYTES) return '';
+  return ' Sie sind im Mobilfunk, und die Datei ist größer als 2 MB. Das kann Datenvolumen kosten.';
 }
 
 function textFromGemini(data) {
@@ -311,13 +328,13 @@ async function postGemini(cfg, body, fetchFn, timeoutMs) {
 export async function describeWithGemini(cfg, file, { fetchFn = globalThis.fetch, timeoutMs } = {}) {
   if (!cfg?.apiKey) throw new Error(NO_GEMINI_KEY);
   if (!cfg?.baseUrl || !cfg?.model) throw new Error(GENERIC_MEDIA_MSG);
-  const limit = file.kind === 'video' ? 60000 : 45000;
+  // Medien ohne Nachdenken-Parameter. Eine Ablehnung schickt die Datei nicht noch einmal.
+  const limit = timeoutMs || mediaTimeoutMs(file);
   let data;
   try {
-    data = await postGemini(cfg, buildMediaRequest(file, { thinking: true }), fetchFn, timeoutMs || limit);
+    data = await postGemini(cfg, buildMediaRequest(file, { thinking: false }), fetchFn, limit);
   } catch (e) {
-    if (!isThinkingRejected(e.status, e.detail)) throw new Error(e.message || GENERIC_MEDIA_MSG);
-    data = await postGemini(cfg, buildMediaRequest(file, { thinking: false }), fetchFn, timeoutMs || limit);
+    throw new Error(e.message || GENERIC_MEDIA_MSG);
   }
   const got = textFromGemini(data);
   if (got.blocked) {

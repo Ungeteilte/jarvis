@@ -10,6 +10,12 @@ export function createWebDevice({ openExternal = (url) => { window.location.href
   return {
     canOpenUrl: () => typeof window !== 'undefined',
 
+    isMetered() {
+      const c = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+      if (!c || !c.type) return { metered: false, known: false };
+      return { metered: c.type === 'cellular', known: true };
+    },
+
     openUrl(url) {
       try {
         // Über <a>.click(): verlässt die Seite nicht hart (wichtig für PWA/Tests),

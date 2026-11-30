@@ -7,6 +7,7 @@ import { DEFAULT_EVENT_REMINDERS, normalizeEventRemindersConfig } from './event-
 import { DEFAULT_PREFS, normalizePrefs } from './prefs.js';
 import { DEFAULT_FOLLOW_UP, normalizeFollowUpConfig } from './follow-up.js';
 import { DEFAULT_APPEARANCE, normalizeAppearance } from './appearance.js';
+import { normalizeSelfCheck } from './selfcheck.js';
 
 /** v0.9.6 Antwort-Tempo: 'fast' = minimales Nachdenken (Standard), 'thorough' = Modell-Standard. */
 export const ANSWER_TEMPOS = Object.freeze(['fast', 'thorough']);
@@ -65,7 +66,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   prefs: DEFAULT_PREFS,
   answerTempo: 'fast', // v0.9.6: Antwort-Tempo (Schnell = wenig Nachdenken bei Gemini)
   followUp: DEFAULT_FOLLOW_UP, // v0.9.6: Nachfrage-Modus (nach der Antwort kurz weiter zuhören)
-  appearance: DEFAULT_APPEARANCE // v0.9.6: Designoptionen (Standard = bisheriges Aussehen)
+  appearance: DEFAULT_APPEARANCE, // v0.9.6: Designoptionen (Standard = bisheriges Aussehen)
+  selfCheck: { enabled: true, intervalMin: 15 } // v0.13: kurze Prüfung auf dem Gerät, abschaltbar
 });
 
 const KEY = 'settings';
@@ -89,7 +91,8 @@ export function loadSettings(store) {
     prefs: normalizePrefs(s.prefs),
     answerTempo: ANSWER_TEMPOS.includes(s.answerTempo) ? s.answerTempo : DEFAULT_SETTINGS.answerTempo,
     followUp: normalizeFollowUpConfig(s.followUp),
-    appearance: normalizeAppearance(s.appearance)
+    appearance: normalizeAppearance(s.appearance),
+    selfCheck: normalizeSelfCheck(s.selfCheck)
   };
 }
 

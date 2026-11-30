@@ -47,7 +47,7 @@ export const REMINDER_TOOLS = [
           }
           if (s.exact === false) hint = ` ${EXACT_HINT}`;
         }
-        return { ok: true, message: `Erinnerung gestellt: „${r.item.text}“ – ${formatWhen(when)}.${hint}` };
+        return { ok: true, item: r.item, message: `Erinnerung gestellt: „${r.item.text}“ – ${formatWhen(when)}.${hint}` };
       }
       // Erst verstehen, dann vorlesen und fragen
       let when = null;

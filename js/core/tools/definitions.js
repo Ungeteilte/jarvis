@@ -399,8 +399,8 @@ const BASE_TOOLS = [
       const ms = parseDuration(String(duration));
       if (!ms) return { ok: false, message: 'Wie lange soll der Timer laufen? Zum Beispiel: 5 Minuten.' };
       if (ms > 24 * 3600000) return { ok: false, message: 'Mehr als 24 Stunden kann ich leider nicht stoppen.' };
-      ctx.timers.start(ms, formatDuration(ms));
-      return { ok: true, message: `Timer auf ${formatDuration(ms)} gestellt.` };
+      const timer = ctx.timers.start(ms, formatDuration(ms));
+      return { ok: true, timer, message: `Timer auf ${formatDuration(ms)} gestellt.` };
     }
   },
   {
